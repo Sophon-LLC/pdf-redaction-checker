@@ -1,0 +1,27 @@
+{
+  "name": "pdf-redaction-checker",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-upload, in-browser PDF redaction verification tool with visible control-word check and strict CSP.",
+  "main": "checker-core.mjs",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "test:e2e": "node e2e-csp.mjs",
+    "build": "node build-dist.mjs",
+    "og": "node render-og-card.mjs"
+  },
+  "keywords": [
+    "pdf",
+    "redaction",
+    "privacy",
+    "security",
+    "pdfjs",
+    "offline",
+    "csp"
+  ],
+  "author": "Eli (Sophon LLC)",
+  "license": "MIT",
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  }
+}
