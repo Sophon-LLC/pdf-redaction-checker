@@ -202,3 +202,180 @@ test("Clean multi-revision PDF still flags hasIncrementalUpdates warning in anon
   assert.match(formatAnonymizedReceipt(report, "zh"), /%%EOF 修订 2 次/);
   assert.match(formatAnonymizedReceipt(report, "en"), /%%EOF revisions: 2/);
 });
+
+test("Layer 5 raw_bytes catches PDF hex-encoded UTF-16BE (<FEFF...>) CJK/surrogate and hex ASCII secrets with O(N) safety", async () => {
+  const base = readSample("03-raster-redacted.pdf");
+  const cjkHex = "FEFF" + Buffer.from(encodeUtf16Be("机密合同编号")).toString("hex").toUpperCase();
+  const asciiHex = Buffer.from("HEX-RESIDUAL-901", "utf8").toString("hex").toUpperCase();
+  // Include surrogate pair (🔒 Report) and an adversarial unclosed '<' flood to verify O(N) safety
+  const surrogateHex = "FEFFD83DDD120020005200650070006F00720074";
+  const unclosedFlood = Buffer.from("\n% " + "< ".repeat(100000) + "\n", "latin1");
+  const extra = appendBytes(
+    Buffer.from(`\n99 0 obj << /Title <${cjkHex}> /Subject <${asciiHex}> /Keywords <${surrogateHex}> >> endobj\n`, "latin1"),
+    unclosedFlood,
+    Buffer.from("%%EOF\n", "latin1")
+  );
+  const combined = appendBytes(base, extra);
+  const t0 = Date.now();
+  const report = await analyzePdfBytes(pdfjsLib, combined, {
+    redactedTerms: "机密合同编号\nHEX-RESIDUAL-901\n🔒 Report",
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.ok(Date.now() - t0 < 3000, "Hex scan must stay linear O(N) on unclosed '<' floods");
+  assert.equal(report.status, "LEAK_FOUND");
+  assert.equal(report.redacted.found, 3);
+  assert.ok(
+    report.redacted.results.every((r) => r.hits.some((h) => h.layer === "raw_bytes" && h.detail.includes("raw-pdf-hex"))),
+    "All 3 hex-encoded residual terms must be detected via raw-pdf-hex"
+  );
+  const receiptEn = formatAnonymizedReceipt(report, "en");
+  assert.doesNotMatch(receiptEn, /机密合同编号|HEX-RESIDUAL-901|🔒 Report/);
+});
+
+test("Layer 5 streaming per-token hex matcher prevents cross-token FPs, CID tail starvation, >4096-char truncation, <<FEFF...>, Latin-1 hex, and Unicode UTF-16BE case misses", async () => {
+  const sample01 = readSample("01-fake-blackbox.pdf");
+  const sample03 = readSample("03-raster-redacted.pdf");
+
+  // 1. Cross-token false positives MUST NOT trigger (unmodified /ID pair + adjacent CJK/ASCII fields)
+  const idFp = await analyzePdfBytes(pdfjsLib, sample03, {
+    redactedTerms: "cu)",
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(idFp.redacted.found, 0, "Unmodified 03-raster-redacted /ID pair must not fabricate cross-token match");
+
+  const crossFieldPdf = appendBytes(
+    sample01,
+    Buffer.from(
+      "\n70 0 obj << /FirstName <42657461> /Street <47616D6D61> /Author <FEFF5C0F738B> /Title <FEFF82B3534E62A5544A> >> endobj\n%%EOF\n",
+      "latin1"
+    )
+  );
+  const crossRes = await analyzePdfBytes(pdfjsLib, crossFieldPdf, {
+    redactedTerms: "Beta Gamma\nBetaGamma\n王芳",
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(crossRes.status, "CLEAN_TEXT_LAYER", "Adjacent unrelated hex objects must not merge across token boundaries");
+  assert.equal(crossRes.redacted.found, 0);
+
+  // 2. 8,500 multi-glyph CID tokens before tail /Info <FEFF...> MUST still detect the tail secret
+  const tailSecretHex = "FEFF" + Buffer.from(encodeUtf16Be("尾页机密客户名单")).toString("hex").toUpperCase();
+  const cidStarvePdf = appendBytes(
+    sample01,
+    Buffer.from(`\n% ${"<00360037> ".repeat(8500)}\n99 0 obj << /Title <${tailSecretHex}> >> endobj\n%%EOF\n`, "latin1")
+  );
+  const cidRes = await analyzePdfBytes(pdfjsLib, cidStarvePdf, {
+    redactedTerms: "尾页机密客户名单",
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(cidRes.status, "LEAK_FOUND", "8,500 earlier CID hex tokens must not blind tail /Info <FEFF...>");
+  assert.equal(cidRes.redacted.found, 1);
+
+  // 3. Long >4,800-char <FEFF...> hex string (head + tail secrets) + <<FEFF...> + Latin-1 Müller + raw UTF-16BE Unicode case folding
+  const longText = "秘密前缀合同号9981 " + "普通条款内容填充".repeat(160) + " 秘密后缀签署人李四";
+  const longHex = "FEFF" + Buffer.from(encodeUtf16Be(longText)).toString("hex").toUpperCase();
+  const dblAngleHex = "FEFF" + Buffer.from(encodeUtf16Be("双尖括号机密")).toString("hex").toUpperCase();
+  const extraEdge = appendBytes(
+    Buffer.from(
+      `\n98 0 obj << /V <${longHex}> /Author <4DFC6C6C6572> >> endobj\n% <<${dblAngleHex}>\n% `,
+      "latin1"
+    ),
+    new Uint8Array([0xfe, 0xff]),
+    encodeUtf16Be("éli-99"),
+    Buffer.from("\n%%EOF\n", "latin1")
+  );
+  const edgeRes = await analyzePdfBytes(pdfjsLib, appendBytes(sample01, extraEdge), {
+    redactedTerms: "秘密前缀合同号9981\n秘密后缀签署人李四\n双尖括号机密\nMüller\nÉLI-99",
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(edgeRes.status, "LEAK_FOUND");
+  assert.equal(edgeRes.redacted.found, 5, `Expected 5/5 edge leaks, got ${edgeRes.redacted.found}/5: ${JSON.stringify(edgeRes.redacted.results)}`);
+
+  // 4. German ß & Turkish İ in raw UTF-16BE + 65,536-char Latin-1 boundary/flush + 65,537 odd final nibble + empty <FEFF>
+  const pad65528 = "41".repeat(32764); // 65,528 hex chars = 32,764 'A' bytes
+  const reneExact65536 = `${pad65528}52656EE9`; // exact 65,536 hex chars ending in 'René' (0xE9) right before '>'
+  const mullerStraddle = `${"41".repeat(32767)}4DFC6C6C6572`; // 'M' at 32767 | 'üller' at 32768+
+  const reneMartinStraddle = `${"41".repeat(32764)}52656EE9204D617274696E`; // 'René' at 32764..32767 | ' Martin' at 32768+
+  const oddNibble65537 = `${"41".repeat(32762)}5345435245543`; // 65,537 hex chars ending in 'SECRET0' (trailing '3' -> 0x30)
+  const r2Extra = appendBytes(
+    Buffer.from(
+      `\n91 0 obj << /A <${reneExact65536}> /B <${mullerStraddle}> /C <${reneMartinStraddle}> /D <${oddNibble65537}> /E <FEFF> >> endobj\n% `,
+      "latin1"
+    ),
+    new Uint8Array([0xfe, 0xff]),
+    encodeUtf16Be("Berliner Straße | Weiß | İstanbul"),
+    Buffer.from("\n%%EOF\n", "latin1")
+  );
+  const r2Res = await analyzePdfBytes(pdfjsLib, appendBytes(sample03, r2Extra), {
+    redactedTerms: "René\nMüller\nRené Martin\nSECRET0\nBerliner Straße\nWeiß\nİstanbul",
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(r2Res.status, "LEAK_FOUND");
+  assert.equal(r2Res.redacted.found, 7, `Expected 7/7 Round-2 boundary & Unicode leaks, got ${r2Res.redacted.found}/7: ${JSON.stringify(r2Res.redacted.results)}`);
+});
+
+test("Layer 5 handles Latin-1 whitespace-chunk straddles, valid-UTF-8 PDFDocEncoding pairs, U+0130 index drift, and Greek/German UTF-16BE canonical folds", async () => {
+  const sample03 = readSample("03-raster-redacted.pdf");
+
+  // 1. Latin-1 across >=128 spaces before boundary, intermediate 32 KiB space chunk, and intermediate NUL chunk
+  const reneSpace200 = `${"41".repeat(32564)}52656EE9${"20".repeat(200)}4D617274696E`; // René + 200 spaces | Martin
+  const aliceSpaceChunk = `${"41".repeat(32763)}416C696365${"20".repeat(32768)}4DFC6C6C6572`; // Alice | 32 KiB spaces | Müller
+  const nulChunkLatin = `${"41".repeat(32764)}436C6175${"00".repeat(32768)}4672616EE76F6973`; // Clau | 32 KiB NULs | François
+
+  // 2. Non-BOM Latin-1/PDFDocEncoding pairs that form valid 2-byte UTF-8 (0xDF 0xA0 -> Weiß\u00A0GmbH, 0xC9 0xA0 -> É\u00A0Dupont)
+  const weissNbspHex = "576569DFA0476D6248";
+  const dupontNbspHex = "455449454E4EC9A04475706F6E74"; // ETIENNÉ\u00A0Dupont
+
+  // 3. U+0130 ('İ', UTF-8 0xC4 0xB0) repeated 120 times before a tail raw-utf8 leak (simulating a 5 MB compressed binary PDF)
+  const dottedIStream = Buffer.concat(Array.from({ length: 120 }, () => Buffer.from([0xc4, 0xb0, 0x20])));
+
+  // 4. Raw UTF-16BE canonical folds: Greek final sigma (Σ/σ/ς) & German capital sharp S (ß/ẞ)
+  const u16Extra = appendBytes(
+    new Uint8Array([0xfe, 0xff]),
+    encodeUtf16Be("Παπαδόπουλος | Οδυσσέας | STRAẞE")
+  );
+
+  const combined = appendBytes(
+    sample03,
+    Buffer.from(
+      `\n92 0 obj << /A <${reneSpace200}> /B <${aliceSpaceChunk}> /C <${nulChunkLatin}> /D <${weissNbspHex}> /E <${dupontNbspHex}> >> endobj\n% `,
+      "latin1"
+    ),
+    u16Extra,
+    Buffer.from("\n% binary-dotted-i-padding\n", "latin1"),
+    dottedIStream,
+    Buffer.from("\n99 0 obj << /Note (INCREMENTAL-UTF8-LEAK-2026) >> endobj\n%%EOF\n", "latin1")
+  );
+
+  const res = await analyzePdfBytes(pdfjsLib, combined, {
+    redactedTerms: [
+      "René Martin",
+      "Alice Müller",
+      "Clau François",
+      "Weiß GmbH",
+      "Etienné Dupont",
+      "INCREMENTAL-UTF8-LEAK-2026",
+      "ΠΑΠΑΔΌΠΟΥΛΟΣ",
+      "ΟΔΥΣΣΈΑΣ",
+      "Straße",
+    ].join("\n"),
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+
+  assert.equal(res.status, "LEAK_FOUND");
+  assert.equal(
+    res.redacted.found,
+    9,
+    `Expected 9/9 Round-3 adversarial leaks, got ${res.redacted.found}/9: ${JSON.stringify(res.redacted.results)}`
+  );
+  // Ensure every snippet is non-empty and accurately contains context (no blank "…" from U+0130 offset drift)
+  for (const r of res.redacted.results) {
+    assert.ok(r.hits.length > 0 && r.hits[0].snippets[0].replace(/…/g, "").trim().length >= 4, `Empty snippet for ${r.term}`);
+  }
+});

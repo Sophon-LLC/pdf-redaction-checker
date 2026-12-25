@@ -42,7 +42,7 @@ const I18N = {
       "遇到纯图像或无文本层 PDF 时，搜涂黑词永远返回 0 命中；只有当故意留下的可见词能被正常提取，0 命中才说明文本层确实不再包含敏感词。",
     exp2Title: "查了哪 5 层？",
     exp2Body:
-      "同时扫描全部页面的正文文本流、注释与表单域、Info/XMP 元数据、内嵌附件名，以及原始 PDF 字节（UTF-8 / UTF-16BE）与 %%EOF 增量修订次数。",
+      "同时扫描全部页面的正文文本流、注释与表单域、Info/XMP 元数据、内嵌附件名，以及原始 PDF 字节（UTF-8 / UTF-16BE / PDF 十六进制 <FEFF...>）与 %%EOF 增量修订次数。",
     exp3Title: "诚实的边界",
     exp3Body:
       "本工具不做 OCR，也不解压孤立历史压缩流，不代表绝对安全保证。敏感文件发前仍需确认使用真脱敏流程，并肉眼核对图像像素与历史版本。",
@@ -132,7 +132,7 @@ const I18N = {
       "On an image-only or non-extractable PDF, searching hidden terms always returns 0 hits. Confirming a visible word proves extraction worked.",
     exp2Title: "Which 5 layers are inspected?",
     exp2Body:
-      "Every page's text stream, annotations/forms, Info/XMP metadata, embedded attachment names, plus raw PDF bytes (UTF-8 / UTF-16BE) and %%EOF incremental revision count.",
+      "Every page's text stream, annotations/forms, Info/XMP metadata, embedded attachment names, plus raw PDF bytes (UTF-8 / UTF-16BE / PDF hex <FEFF...>) and %%EOF incremental revision count.",
     exp3Title: "Honest boundary",
     exp3Body:
       "No OCR and no orphaned Flate decompression run here, and no tool guarantees 100% safety. Always apply true redaction and visually verify raster pixels and history.",

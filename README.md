@@ -3,7 +3,7 @@
 ![Local PDF Redaction Checker Preview](./og-card.png)
 
 - **定位**：100% 浏览器端本地运行的开源免费 PDF 脱敏自检工具（支持 **中文 / EN** 一键切换），内置 **1080×1350 零隐私 PNG 脱敏回执图** 导出（绝不显示文件名与敏感词原文）。
-- **核心差异化（5 层非 OCR + 防盲区对照）**：不只搜你涂黑的敏感词，同时强制核验一个**你故意留下的可见对照词**（如 `SAMPLE`）。5 层同时扫描正文文本流（含 NFKC 归一与插空格兜底）、注释与表单域、Info/XMP 元数据、内嵌附件名，以及原始 PDF 字节（UTF-8 / UTF-16BE）与 `%%EOF` 增量修订次数。遇到纯图像/无文本层 PDF 时，如果连可见词都搜不到，工具直接提示「无法证明安全」，避免把假阴性当成已脱敏干净。
+- **核心差异化（5 层非 OCR + 防盲区对照）**：不只搜你涂黑的敏感词，同时强制核验一个**你故意留下的可见对照词**（如 `SAMPLE`）。5 层同时扫描正文文本流（含 NFKC 归一与插空格兜底）、注释与表单域、Info/XMP 元数据、内嵌附件名，以及原始 PDF 字节（UTF-8 / UTF-16BE / PDF 十六进制 `<FEFF...>` 编码串）与 `%%EOF` 增量修订次数。遇到纯图像/无文本层 PDF 时，如果连可见词都搜不到，工具直接提示「无法证明安全」，避免把假阴性当成已脱敏干净。
 - **隐私硬保证**：`Content-Security-Policy` 锁死 `connect-src 'self'`，且全部 PDF 解析脚本（`vendor/pdf.min.mjs` + `vendor/pdf.worker.min.mjs`）随静态包自托管，零第三方 CDN、零追踪脚本、用户拖入的 PDF 全程仅留在浏览器内存里（0 字节上传）。
 
 ## 本地预览与测试
@@ -12,6 +12,7 @@
 # 运行自动化真实 PDF 测试与真实 Chrome HTTP-CSP 端到端测试
 npm install
 node --test test.mjs
+npm run build
 node e2e-csp.mjs
 
 # 启动本地静态预览
@@ -29,6 +30,13 @@ node build-dist.mjs --origin https://pdf-redaction-check.pages.dev
 # 方案 A：Cloudflare Pages 直接发布
 npx wrangler pages deploy dist --project-name pdf-redaction-check
 
-# 方案 B：挂到 cueoffice.ai/tools/pdf-redaction-check（把 --origin 换成完整子路径）
-node build-dist.mjs --origin https://cueoffice.ai/tools/pdf-redaction-check
+# 方案 B：挂到 cueoffice.ai/tools/pdf-redaction-checker（把 --origin 换成完整子路径）
+node build-dist.mjs --origin https://cueoffice.ai/tools/pdf-redaction-checker
 ```
+
+## 在线版本与 Agent / CI 生态（Sophon LLC MIT 开源）
+
+- **在线零上传版本（15 语种）**：[cueoffice.ai/tools/pdf-redaction-checker](https://cueoffice.ai/tools/pdf-redaction-checker)
+- **CLI / MCP Server / GitHub Action（SARIF 2.1.0 + Python stdlib，MIT `v1.0.8`）**：[Sophon-LLC/sophon-mcp](https://github.com/Sophon-LLC/sophon-mcp)（官方 MCP Registry `io.github.Sophon-LLC/sophon-mcp`）
+- **多端 Agent Skills 市场（Claude Code / Codex / Cursor / Antigravity / Windsurf，MIT `v1.0.2`）**：[Sophon-LLC/agent-plugins](https://github.com/Sophon-LLC/agent-plugins)
+- **Cue Office 开发者与 Agent 文档**：[cueoffice.ai/docs](https://cueoffice.ai/docs)

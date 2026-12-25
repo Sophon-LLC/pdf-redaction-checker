@@ -5,7 +5,7 @@
  *   2. Page annotations / form values / link URIs (getAnnotations)
  *   3. Document Info & XMP metadata (getMetadata)
  *   4. Embedded file attachments (getAttachments)
- *   5. Raw PDF bytes (UTF-8 / UTF-16BE) & incremental %%EOF revision count
+ *   5. Raw PDF bytes (UTF-8 / UTF-16BE / PDF hex strings <FEFF...>) & incremental %%EOF revision count
  *
  * Works identically in browser (with PDF.js ESM build) and Node.js tests.
  */
@@ -48,16 +48,19 @@ function findMatchesInText(haystack, term) {
   if (!normText || !normTerm) return [];
   const lowerText = normText.toLowerCase();
   const lowerTerm = normTerm.toLowerCase();
+  // U+0130 ('İ') expands to 2 code units ('i\u0307') on toLowerCase(); when length shifts,
+  // slice from lowerText so match offsets never drift past the end of normText.
+  const snippetSource = lowerText.length === normText.length ? normText : lowerText;
   const snippets = [];
   let idx = 0;
   while (idx < lowerText.length) {
     const pos = lowerText.indexOf(lowerTerm, idx);
     if (pos === -1) break;
     const start = Math.max(0, pos - 24);
-    const end = Math.min(normText.length, pos + normTerm.length + 24);
+    const end = Math.min(snippetSource.length, pos + lowerTerm.length + 24);
     const prefix = start > 0 ? "…" : "";
-    const suffix = end < normText.length ? "…" : "";
-    snippets.push(`${prefix}${normText.slice(start, end)}${suffix}`);
+    const suffix = end < snippetSource.length ? "…" : "";
+    snippets.push(`${prefix}${snippetSource.slice(start, end)}${suffix}`);
     idx = pos + lowerTerm.length;
     if (snippets.length >= 3) break;
   }
@@ -82,10 +85,10 @@ function findMatchesInText(haystack, term) {
     const origStart = origIdx[pos];
     const origEnd = origIdx[pos + compactTerm.length - 1] + 1;
     const start = Math.max(0, origStart - 20);
-    const end = Math.min(normText.length, origEnd + 20);
+    const end = Math.min(snippetSource.length, origEnd + 20);
     const prefix = start > 0 ? "…" : "";
-    const suffix = end < normText.length ? "…" : "";
-    snippets.push(`${prefix}${normText.slice(start, end)}${suffix}`);
+    const suffix = end < snippetSource.length ? "…" : "";
+    snippets.push(`${prefix}${snippetSource.slice(start, end)}${suffix}`);
     cIdx = pos + compactTerm.length;
     if (snippets.length >= 3) break;
   }
@@ -130,50 +133,321 @@ function collectAnnotationStrings(annots) {
   return items;
 }
 
-function sanitizeRawSnippet(str) {
+function collapseRawChunk(str) {
   return String(str || "")
     .replace(/[\x00-\x1f\x7f-\x9f\ufffd]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\s+/g, " ");
+}
+
+function sanitizeRawSnippet(str) {
+  return collapseRawChunk(str).trim();
+}
+
+function joinCollapsed(prev, chunk) {
+  if (!prev) return chunk.startsWith(" ") ? chunk.slice(1) : chunk;
+  if (!chunk) return prev;
+  if (prev.endsWith(" ") && chunk.startsWith(" ")) return prev + chunk.slice(1);
+  return prev + chunk;
+}
+
+const HEX_CHUNK_CHARS = 65536; // 32 KiB bytes / 16,384 UTF-16 code units per aligned streaming chunk
+const HEX_CHUNK_OVERLAP = 128;
+const UTF16BE_DECODER = new TextDecoder("utf-16be", { fatal: false });
+const UTF16LE_DECODER = new TextDecoder("utf-16le", { fatal: false });
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: false });
+const LATIN1_DECODER = new TextDecoder("latin1");
+
+let UTF16_FOLD_TABLE = null;
+
+function getUtf16FoldTable() {
+  if (UTF16_FOLD_TABLE) return UTF16_FOLD_TABLE;
+  const fold = new Uint16Array(65536);
+  for (let cp = 0; cp < 65536; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) {
+      fold[cp] = cp;
+      continue;
+    }
+    const s = String.fromCharCode(cp);
+    const lo = s.toLowerCase();
+    let target = lo.length === 1 ? lo.charCodeAt(0) : cp;
+    // Unify 1-unit multi-way folds (e.g. Greek final sigma ς/σ/Σ, German ẞ/ß, µ/μ/Μ)
+    const up = s.toUpperCase();
+    if (up.length === 1) {
+      const upLo = up.toLowerCase();
+      if (upLo.length === 1 && upLo.charCodeAt(0) !== target) {
+        target = upLo.charCodeAt(0);
+      }
+    }
+    fold[cp] = target;
+  }
+  UTF16_FOLD_TABLE = fold;
+  return fold;
+}
+
+function isHexCode(code) {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 70) ||
+    (code >= 97 && code <= 102)
+  );
+}
+
+function isPdfSpaceCode(code) {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 0;
+}
+
+function matchPreparedTermsInToken(decodedText, preparedTerms) {
+  const normText = normalizeForSearch(decodedText);
+  if (normText.length < 2) return 0;
+  const lowerText = normText.toLowerCase();
+  const snippetSource = lowerText.length === normText.length ? normText : lowerText;
+  let compactState = null;
+  let newlyCompleted = 0;
+
+  for (const entry of preparedTerms) {
+    if (entry.snippets.length >= 2) continue;
+    let matched = false;
+    let idx = 0;
+    while (idx < lowerText.length && entry.snippets.length < 2) {
+      const pos = lowerText.indexOf(entry.lowerTerm, idx);
+      if (pos === -1) break;
+      matched = true;
+      const start = Math.max(0, pos - 24);
+      const end = Math.min(snippetSource.length, pos + entry.lowerTerm.length + 24);
+      const prefix = start > 0 ? "…" : "";
+      const suffix = end < snippetSource.length ? "…" : "";
+      entry.snippets.push(`${prefix}${snippetSource.slice(start, end)}${suffix}`);
+      idx = pos + entry.lowerTerm.length;
+    }
+
+    if (!matched && entry.compactTermLen >= 2) {
+      if (compactState === null) {
+        const compactChars = [];
+        const origIdx = [];
+        for (let i = 0; i < lowerText.length; i++) {
+          if (!/\s/.test(lowerText[i])) {
+            compactChars.push(lowerText[i]);
+            origIdx.push(i);
+          }
+        }
+        compactState = { hay: compactChars.join(""), origIdx };
+      }
+      let cIdx = 0;
+      while (cIdx < compactState.hay.length && entry.snippets.length < 2) {
+        const pos = compactState.hay.indexOf(entry.compactTerm, cIdx);
+        if (pos === -1) break;
+        const origStart = compactState.origIdx[pos];
+        const origEnd = compactState.origIdx[pos + entry.compactTerm.length - 1] + 1;
+        const start = Math.max(0, origStart - 20);
+        const end = Math.min(snippetSource.length, origEnd + 20);
+        const prefix = start > 0 ? "…" : "";
+        const suffix = end < snippetSource.length ? "…" : "";
+        entry.snippets.push(`${prefix}${snippetSource.slice(start, end)}${suffix}`);
+        cIdx = pos + entry.compactTerm.length;
+      }
+    }
+
+    if (entry.snippets.length >= 2) newlyCompleted += 1;
+  }
+  return newlyCompleted;
+}
+
+function decodeHexChunk(hex, mode, streamDecoder = null, isFinal = true) {
+  let cleanHex = hex;
+  if (cleanHex.length % 2 === 1) cleanHex += "0";
+  const outBytes = new Uint8Array(cleanHex.length / 2);
+  let hasHighByte = false;
+  for (let k = 0; k < outBytes.length; k++) {
+    const b = parseInt(cleanHex.slice(k * 2, k * 2 + 2), 16);
+    outBytes[k] = b;
+    if (b >= 0x80) hasHighByte = true;
+  }
+  let resolvedMode = mode;
+  let payload = outBytes;
+  if (resolvedMode === null) {
+    if (outBytes.length >= 2 && outBytes[0] === 0xfe && outBytes[1] === 0xff) {
+      resolvedMode = "utf16be";
+      payload = outBytes.subarray(2);
+    } else if (outBytes.length >= 2 && outBytes[0] === 0xff && outBytes[1] === 0xfe) {
+      resolvedMode = "utf16le";
+      payload = outBytes.subarray(2);
+    } else {
+      resolvedMode = "utf8";
+    }
+  }
+  const dec =
+    streamDecoder ||
+    (isFinal
+      ? resolvedMode === "utf16be"
+        ? UTF16BE_DECODER
+        : resolvedMode === "utf16le"
+          ? UTF16LE_DECODER
+          : UTF8_DECODER
+      : new TextDecoder(resolvedMode === "utf16be" ? "utf-16be" : resolvedMode === "utf16le" ? "utf-16le" : "utf-8", {
+          fatal: false,
+        }));
+  const decOpts = !isFinal ? { stream: true } : undefined;
+  if (resolvedMode === "utf16be" || resolvedMode === "utf16le") {
+    const evenEnd = isFinal ? payload.length - (payload.length % 2) : payload.length;
+    return {
+      mode: resolvedMode,
+      decoder: isFinal ? null : dec,
+      primary: collapseRawChunk(dec.decode(payload.subarray(0, evenEnd), decOpts)),
+      hasHighByte: false,
+      payload,
+    };
+  }
+  const rawUtf8 = dec.decode(payload, decOpts);
+  return {
+    mode: resolvedMode,
+    decoder: isFinal ? null : dec,
+    primary: collapseRawChunk(rawUtf8),
+    hasHighByte,
+    payload,
+  };
+}
+
+/**
+ * Single-pass O(N) streaming per-token PDF hex string matcher.
+ * Matches every `<...>` hex token strictly inside its own boundary (zero cross-token
+ * false positives), never drops tail `/Info` or incremental `%%EOF` revisions on
+ * high-CID/CMap PDFs (zero token-count truncation), handles arbitrarily long valid
+ * `<FEFF...>` and UTF-8/Latin-1 strings via aligned chunked decoding with whitespace-
+ * preserving collapsed overlap tails, and decodes non-BOM high-byte hex tokens as both
+ * UTF-8 and Latin-1 / PDFDocEncoding.
+ */
+function scanPdfHexStrings(latin1, preparedTerms) {
+  let remaining = preparedTerms.length;
+  if (remaining === 0) return;
+
+  const overlapChars = Math.max(
+    HEX_CHUNK_OVERLAP,
+    ...preparedTerms.map((t) => t.normTerm.length + 32)
+  );
+  const n = latin1.length;
+  let i = 0;
+
+  while (i < n && remaining > 0) {
+    if (latin1.charCodeAt(i) !== 60) {
+      i += 1;
+      continue;
+    }
+
+    let j = i + 1;
+    let hex = "";
+    let mode = null;
+    let streamDecoder = null;
+    let prevOverlap = "";
+    let prevLatinOverlap = "";
+    let sawHighByte = false;
+    let emittedChunks = 0;
+    let closed = false;
+    let valid = true;
+
+    const processDecoded = (decoded) => {
+      // Seed prevLatinOverlap from prevOverlap BEFORE updating prevOverlap with the current chunk,
+      // because every preceding chunk in this token was pure ASCII (UTF-8 === Latin-1).
+      const shouldRunLatin = decoded.mode === "utf8" && (decoded.hasHighByte || sawHighByte);
+      if (shouldRunLatin && !sawHighByte) {
+        prevLatinOverlap = prevOverlap;
+        sawHighByte = true;
+      }
+
+      if (decoded.primary) {
+        const combined = joinCollapsed(prevOverlap, decoded.primary);
+        if (decoded.primary.trim().length > 0 && remaining > 0) {
+          remaining -= matchPreparedTermsInToken(combined, preparedTerms);
+        }
+        prevOverlap = combined.slice(-overlapChars);
+      }
+
+      if (shouldRunLatin && decoded.payload.length > 0) {
+        const latinChunk = collapseRawChunk(LATIN1_DECODER.decode(decoded.payload));
+        if (latinChunk) {
+          const latinCombined = joinCollapsed(prevLatinOverlap, latinChunk);
+          if (latinChunk.trim().length > 0 && remaining > 0) {
+            remaining -= matchPreparedTermsInToken(latinCombined, preparedTerms);
+          }
+          prevLatinOverlap = latinCombined.slice(-overlapChars);
+        }
+      }
+    };
+
+    while (j < n && remaining > 0) {
+      const code = latin1.charCodeAt(j);
+      if (code === 62) {
+        closed = true;
+        j += 1;
+        break;
+      }
+      if (isHexCode(code)) {
+        hex += latin1[j];
+        if (hex.length === HEX_CHUNK_CHARS) {
+          // 65536 % 4 === 0 preserves 2-byte UTF-16 alignment; streaming decoder preserves boundary surrogates & UTF-8 sequences
+          const decoded = decodeHexChunk(hex, mode, streamDecoder, false);
+          mode = decoded.mode;
+          streamDecoder = decoded.decoder;
+          processDecoded(decoded);
+          emittedChunks += 1;
+          hex = "";
+        }
+      } else if (!isPdfSpaceCode(code)) {
+        valid = false;
+        break;
+      }
+      j += 1;
+    }
+
+    if (remaining > 0 && valid && (closed || emittedChunks > 0)) {
+      if (hex.length >= (emittedChunks > 0 ? 1 : 3)) {
+        const decoded = decodeHexChunk(hex, mode, streamDecoder, true);
+        processDecoded(decoded);
+      } else if (emittedChunks > 0 && streamDecoder) {
+        // Flush any pending multi-byte UTF-8 / UTF-16 lead bytes when token closes right on a 65,536-char boundary
+        const flushed = streamDecoder.decode();
+        const primary = collapseRawChunk(flushed);
+        processDecoded({ mode, decoder: null, primary, hasHighByte: false, payload: new Uint8Array(0) });
+      }
+    }
+
+    // Always advance strictly past `i`; if stopped on a new `<` (code 60), resume directly at `j`
+    // so patterns like `<<FEFF...>` or `<abc<FEFF...>` are never skipped.
+    i = closed ? j : Math.max(i + 1, j);
+  }
 }
 
 function searchUtf16BeBytes(bytes, term) {
-  const units = [];
-  for (let i = 0; i < term.length; i++) {
-    let code = term.charCodeAt(i);
-    if (code >= 65 && code <= 90) code += 32; // lowercase ASCII
-    units.push(code);
+  const len = term.length;
+  const patLen = len * 2;
+  if (len < 2 || bytes.length < patLen) return [];
+
+  const fold = getUtf16FoldTable();
+  const patFold = new Uint16Array(len);
+  for (let i = 0; i < len; i++) {
+    patFold[i] = fold[term.charCodeAt(i)];
   }
-  const patLen = units.length * 2;
-  if (units.length < 2 || bytes.length < patLen) return [];
 
   const snippets = [];
-  const decoder = new TextDecoder("utf-16be", { fatal: false });
-  const firstHi = units[0] >> 8;
-  const firstLo = units[0] & 0xff;
+  const firstFold = patFold[0];
   const limit = bytes.length - patLen;
 
   for (let i = 0; i <= limit; i++) {
-    const b0 = bytes[i];
-    let b1 = bytes[i + 1];
-    if (b0 === 0 && b1 >= 65 && b1 <= 90) b1 += 32;
-    if (b0 !== firstHi || b1 !== firstLo) continue;
+    const w0 = (bytes[i] << 8) | bytes[i + 1];
+    if (fold[w0] !== firstFold) continue;
 
     let ok = true;
-    for (let u = 1; u < units.length; u++) {
-      const hi = bytes[i + u * 2];
-      let lo = bytes[i + u * 2 + 1];
-      if (hi === 0 && lo >= 65 && lo <= 90) lo += 32;
-      if (hi !== (units[u] >> 8) || lo !== (units[u] & 0xff)) {
+    for (let u = 1; u < len; u++) {
+      const wu = (bytes[i + u * 2] << 8) | bytes[i + u * 2 + 1];
+      if (fold[wu] !== patFold[u]) {
         ok = false;
         break;
       }
     }
     if (ok) {
-      const start = Math.max(0, i - 32);
+      const start = i >= 32 ? i - 32 : i % 2;
       const end = Math.min(bytes.length, i + patLen + 32);
       const slice = bytes.subarray(start, end - ((end - start) % 2));
-      const clean = sanitizeRawSnippet(decoder.decode(slice));
+      const clean = sanitizeRawSnippet(UTF16BE_DECODER.decode(slice));
       if (clean) snippets.push(`${start > 0 ? "…" : ""}${clean}${end < bytes.length ? "…" : ""}`);
       i += patLen - 1;
       if (snippets.length >= 2) break;
@@ -183,13 +457,36 @@ function searchUtf16BeBytes(bytes, term) {
 }
 
 function inspectRawPdfBytes(bytes, redactedTerms) {
-  const latin1 = new TextDecoder("latin1").decode(bytes);
+  const latin1 = LATIN1_DECODER.decode(bytes);
   const eofMatches = latin1.match(/(?:^|[\r\n])%%EOF(?:\s|$)/g);
   const revisionCount = eofMatches ? eofMatches.length : 0;
 
-  const utf8Raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  const utf8Raw = UTF8_DECODER.decode(bytes);
   const utf8Lower = utf8Raw.toLowerCase();
+  // Binary PDF streams can contain 0xC4 0xB0 (U+0130 'İ'), expanding utf8Lower past utf8Raw.length.
+  // Slice from utf8Lower whenever length shifts so tail incremental-revision matches are never dropped.
+  const utf8SnippetSource = utf8Lower.length === utf8Raw.length ? utf8Raw : utf8Lower;
   const hitsByTerm = new Map();
+
+  const preparedHexTerms = [];
+  for (const term of redactedTerms) {
+    const normTerm = normalizeForSearch(term);
+    if ([...normTerm].length < 2) continue;
+    const lowerTerm = normTerm.toLowerCase();
+    const compactTerm = lowerTerm.replace(/\s+/g, "");
+    preparedHexTerms.push({
+      term,
+      normTerm,
+      lowerTerm,
+      compactTerm,
+      compactTermLen: [...compactTerm].length,
+      snippets: [],
+    });
+  }
+  if (preparedHexTerms.length > 0) {
+    scanPdfHexStrings(latin1, preparedHexTerms);
+  }
+  const hexMap = new Map(preparedHexTerms.map((e) => [e.term, e.snippets]));
 
   for (const term of redactedTerms) {
     const normTerm = normalizeForSearch(term);
@@ -204,9 +501,9 @@ function inspectRawPdfBytes(bytes, redactedTerms) {
       const pos = utf8Lower.indexOf(lowerTerm, idx);
       if (pos === -1) break;
       const start = Math.max(0, pos - 24);
-      const end = Math.min(utf8Raw.length, pos + lowerTerm.length + 24);
-      const clean = sanitizeRawSnippet(utf8Raw.slice(start, end));
-      if (clean) utf8Snippets.push(`${start > 0 ? "…" : ""}${clean}${end < utf8Raw.length ? "…" : ""}`);
+      const end = Math.min(utf8SnippetSource.length, pos + lowerTerm.length + 24);
+      const clean = sanitizeRawSnippet(utf8SnippetSource.slice(start, end));
+      if (clean) utf8Snippets.push(`${start > 0 ? "…" : ""}${clean}${end < utf8SnippetSource.length ? "…" : ""}`);
       idx = pos + lowerTerm.length;
       if (utf8Snippets.length >= 2) break;
     }
@@ -218,6 +515,12 @@ function inspectRawPdfBytes(bytes, redactedTerms) {
     const u16Snippets = searchUtf16BeBytes(bytes, normTerm);
     if (u16Snippets.length) {
       termHits.push({ encoding: "raw-utf16be", snippets: u16Snippets });
+    }
+
+    // 3. Per-token PDF hex-encoded strings (<FEFF...> UTF-16BE, <FFFE...> UTF-16LE, hex UTF-8/Latin-1)
+    const hexSnippets = hexMap.get(term) || [];
+    if (hexSnippets.length) {
+      termHits.push({ encoding: "raw-pdf-hex", snippets: hexSnippets });
     }
 
     if (termHits.length) hitsByTerm.set(term, termHits);
