@@ -37,6 +37,6 @@ node build-dist.mjs --origin https://cueoffice.ai/tools/pdf-redaction-checker
 ## 在线版本与 Agent / CI 生态（Sophon LLC MIT 开源）
 
 - **在线零上传版本（15 语种）**：[cueoffice.ai/tools/pdf-redaction-checker](https://cueoffice.ai/tools/pdf-redaction-checker)
-- **CLI / MCP Server / GitHub Action（SARIF 2.1.0 + Python stdlib，MIT `v1.0.9`）**：[Sophon-LLC/sophon-mcp](https://github.com/Sophon-LLC/sophon-mcp)（官方 MCP Registry `io.github.Sophon-LLC/sophon-mcp`）
-- **多端 Agent Skills 市场（Claude Code / Codex / Cursor / Antigravity / Windsurf，MIT `v1.0.3`）**：[Sophon-LLC/agent-plugins](https://github.com/Sophon-LLC/agent-plugins)
+- **CLI / MCP Server / GitHub Action（SARIF 2.1.0 + Python stdlib，MIT `v1.0.10`）**：[Sophon-LLC/sophon-mcp](https://github.com/Sophon-LLC/sophon-mcp)（官方 MCP Registry `io.github.Sophon-LLC/sophon-mcp`）
+- **多端 Agent Skills 市场（Claude Code / Codex / Cursor / Antigravity / Windsurf，MIT `v1.0.4`）**：[Sophon-LLC/agent-plugins](https://github.com/Sophon-LLC/agent-plugins)
 - **Cue Office 开发者与 Agent 文档**：[cueoffice.ai/docs](https://cueoffice.ai/docs)
