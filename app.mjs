@@ -4,6 +4,19 @@ import { renderReceiptCardToCanvas } from "./receipt-card.mjs";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
 
+// Pre-cache PDF.js worker into an in-memory Blob URL on initial load so toggling
+// Airplane Mode BEFORE uploading your first PDF still parses 100% offline.
+const workerPreload = (async () => {
+  try {
+    const res = await fetch("./vendor/pdf.worker.min.mjs");
+    if (res.ok) {
+      const blob = new Blob([await res.arrayBuffer()], { type: "text/javascript" });
+      pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+      document.documentElement.dataset.workerCached = "1";
+    }
+  } catch {}
+})();
+
 const I18N = {
   zh: {
     brandTitle: "PDF 涂黑泄密自检",
@@ -425,6 +438,7 @@ async function runCompareAll() {
   previewWrap.hidden = true;
   lastReport = null;
   try {
+    await workerPreload;
     const samples = ["01-fake-blackbox.pdf", "02-vector-rewritten.pdf", "03-raster-redacted.pdf"];
     const rows = [];
     for (const sample of samples) {
@@ -451,6 +465,7 @@ async function runCheck() {
   lastCompareRows = null;
   resultRoot.innerHTML = `<div class="empty-state">${esc(I18N[lang].running)}</div>`;
   try {
+    await workerPreload;
     const report = await analyzePdfBytes(pdfjsLib, currentBytes, {
       redactedTerms: redactedInput.value,
       controlTerms: controlInput.value,

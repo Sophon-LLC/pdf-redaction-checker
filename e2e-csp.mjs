@@ -233,6 +233,37 @@ export async function runCspBrowserE2E() {
       `Boolean(document.querySelector('.verdict.LEAK_FOUND') && document.getElementById('file-pill').textContent.includes('02-vector-rewritten.pdf') && document.getElementById('pdf-preview').width > 100)`
     );
 
+    // 6. True Airplane-Mode test: fresh bare load (zero clicks), wait for worker Blob pre-cache,
+    //    switch browser to OFFLINE (emulateNetworkConditions offline:true), upload real PDF via DOM!
+    await cdp.send("Page.navigate", { url: `${origin}/?lang=en` });
+    await waitUntil(cdp, `document.documentElement.dataset.appReady === "1" && document.documentElement.dataset.workerCached === "1"`);
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: true,
+      latency: 0,
+      downloadThroughput: 0,
+      uploadThroughput: 0,
+    });
+    await cdp.send("Runtime.evaluate", {
+      expression: `document.getElementById('redacted-input').value = 'Alex Rivera\\ndemo@example.invalid\\nDEMO-2026-0042'; document.getElementById('control-input').value = 'SAMPLE';`,
+    });
+    await cdp.send("DOM.enable");
+    const doc = await cdp.send("DOM.getDocument", { depth: 1 });
+    const fileNode = await cdp.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: "#file-input" });
+    await cdp.send("DOM.setFileInputFiles", {
+      nodeId: fileNode.nodeId,
+      files: [path.join(DIST, "samples/01-fake-blackbox.pdf")],
+    });
+    await waitUntil(
+      cdp,
+      `Boolean(document.querySelector('.verdict.LEAK_FOUND') && document.getElementById('pdf-preview').width > 100)`
+    );
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+
     assert.deepEqual(externalRequests, [], `External requests leaked: ${externalRequests.join(", ")}`);
     assert.deepEqual(pageErrors, [], `Uncaught browser errors: ${pageErrors.join(" | ")}`);
     assert.deepEqual(cspErrors, [], `CSP violations detected: ${cspErrors.join(" | ")}`);
