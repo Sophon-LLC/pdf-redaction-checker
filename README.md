@@ -2,6 +2,9 @@
 
 ![Local PDF Redaction Checker Preview](./og-card.png)
 
+> **Live Zero-Upload Demo (Airplane Mode Safe)**: [tools.heycue.io/en/pdf](https://tools.heycue.io/en/pdf/) (EN) · [tools.heycue.io/pdf](https://tools.heycue.io/pdf/?lang=zh&compare=all) (中文) - 5 non-OCR layers + visible control word + self-hosted PDF.js worker pre-cached in RAM (`CSP connect-src 'self'`, 0 bytes uploaded).
+> **English Summary**: Zero-upload in-browser PDF redaction verifier checking 5 non-OCR layers (text streams with NFKC normalization, annotations/forms, Info/XMP metadata, attachment names, and raw UTF-8/UTF-16BE/PDF hex `<FEFF...>` bytes + `%%EOF` revisions) alongside a visible control word so image-only PDFs return `INCONCLUSIVE_NO_TEXT` instead of a false safe stamp.
+
 - **定位**：100% 浏览器端本地运行的开源免费 PDF 脱敏自检工具（支持 **中文 / EN** 一键切换），内置 **1080×1350 零隐私 PNG 脱敏回执图** 导出（绝不显示文件名与敏感词原文）。
 - **核心差异化（5 层非 OCR + 防盲区对照）**：不只搜你涂黑的敏感词，同时强制核验一个**你故意留下的可见对照词**（如 `SAMPLE`）。5 层同时扫描正文文本流（含 NFKC 归一与插空格兜底）、注释与表单域、Info/XMP 元数据、内嵌附件名，以及原始 PDF 字节（UTF-8 / UTF-16BE / PDF 十六进制 `<FEFF...>` 编码串）与 `%%EOF` 增量修订次数。遇到纯图像/无文本层 PDF 时，如果连可见词都搜不到，工具直接提示「无法证明安全」，避免把假阴性当成已脱敏干净。
 - **隐私硬保证**：`Content-Security-Policy` 锁死 `connect-src 'self'`，且全部 PDF 解析脚本（`vendor/pdf.min.mjs` + `vendor/pdf.worker.min.mjs`）随静态包自托管，零第三方 CDN、零追踪脚本、用户拖入的 PDF 全程仅留在浏览器内存里（0 字节上传）。
@@ -33,6 +36,20 @@ npx wrangler pages deploy dist --project-name pdf-redaction-check
 # 方案 B：挂到 cueoffice.ai/tools/pdf-redaction-checker（把 --origin 换成完整子路径）
 node build-dist.mjs --origin https://cueoffice.ai/tools/pdf-redaction-checker
 ```
+
+## Local Trust Suite (5 Zero-Upload MIT Tools)
+
+All five standalone tools run locally with zero cloud uploads (browser tools enforce strict HTTP + meta CSP and work offline in Airplane Mode):
+
+| Tool | What It Checks Locally | Live Demo / Repo |
+| :--- | :--- | :--- |
+| **PDF 5-Layer Redaction Checker** | Text streams, annotations, metadata, attachments, raw bytes + `%%EOF` revisions & control word | [Live Demo](https://tools.heycue.io/en/pdf/) · [Repo](https://github.com/Sophon-LLC/pdf-redaction-checker) |
+| **AI Meeting Notes Guard** | Flags tentative hedges & missing owner/date, auto-demotes to 3 buckets without dropping prose | [Live Demo](https://tools.heycue.io/en/meeting/) · [Repo](https://github.com/Sophon-LLC/meeting-notes-protocol) |
+| **Invisible Unicode X-Ray** | Zero-width (`U+200B`), bidi overrides (`U+202E`), Unicode Tags (`U+E0020-E007E`); keeps Emoji ZWJ | [Live Demo](https://tools.heycue.io/en/unicode/) · [Repo](https://github.com/Sophon-LLC/unicode-invisible-scanner) |
+| **Mac App Trust Check** | 5 read-only macOS checks (`spctl`, `codesign --entitlements`, App Sandbox, `Info.plist`) | [Repo](https://github.com/Sophon-LLC/mac-app-trust-check) |
+| **Two Green Branches -> Broken Main** | Minimal zero-dep Git + Node repro: 2 green PRs, 0 conflicts, runtime `TypeError` on merge | [Repo](https://github.com/Sophon-LLC/two-green-branches-broken-main) |
+
+Unified browser suite: [tools.heycue.io](https://tools.heycue.io/?lang=en)
 
 ## 在线版本与 Agent / CI 生态（Sophon LLC MIT 开源）
 
