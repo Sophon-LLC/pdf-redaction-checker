@@ -138,7 +138,7 @@ const I18N = {
     clearBtn: "Clear",
     resultTitle: "Diagnostic Receipt (5 Layers · No OCR)",
     emptyState:
-      "Drop any local PDF—or click a synthetic sample on the left—to inspect text streams, annotations, metadata, attachments, and raw bytes/incremental revisions in 2 seconds.",
+      "Drop any local PDF (or click a synthetic sample on the left) to inspect text streams, annotations, metadata, attachments, and raw bytes/incremental revisions in 2 seconds.",
     previewTitle: "Page 1 Local Render Preview",
     exp1Title: "Why check a visible control word?",
     exp1Body:
@@ -159,11 +159,11 @@ const I18N = {
       ],
       INCONCLUSIVE_NO_TEXT: [
         "INCONCLUSIVE: Visible control word was not found",
-        "Zero redacted terms matched, but the visible control word was also missed (image-only or non-extractable layer). Zero hits do not prove safe redaction—inspect pixels, attachments, and metadata.",
+        "Zero redacted terms matched, but the visible control word was also missed (image-only or non-extractable layer). Zero hits do not prove safe redaction - inspect pixels, attachments, and metadata.",
       ],
       CLEAN_TEXT_LAYER: [
         "5 NON-OCR LAYERS CLEAN: Control word found, 0 redacted hits",
-        "Your visible control word extracted cleanly, and redacted terms were not found across text streams, annotations, metadata, attachment names, or raw bytes. No OCR ran—still verify pixels manually.",
+        "Your visible control word extracted cleanly, and redacted terms were not found across text streams, annotations, metadata, attachment names, or raw bytes. No OCR ran - still verify pixels manually.",
       ],
       INSPECTED_NO_TERMS: [
         "5-layer structure scan complete",
@@ -192,7 +192,7 @@ const I18N = {
       raw_bytes: "Raw Bytes / Revisions",
     },
     running: "Inspecting PDF locally…",
-    sampleErr: "Could not load sample over file:// — open via HTTP or drop any local PDF directly.",
+    sampleErr: "Could not load sample over file:// - open via HTTP or drop any local PDF directly.",
     errPasswordTitle: "This PDF is password-protected",
     errPasswordDesc: "This local checker never cracks or uploads encrypted PDFs. Unlock a local copy first, then drop it here to inspect redaction layers.",
     errInvalidTitle: "Could not parse this file as a valid PDF",
@@ -232,7 +232,7 @@ function applyLang(next) {
   document.title =
     lang === "zh"
       ? "PDF 涂黑泄密自检 · 纯本机零上传"
-      : "PDF Redaction Checker — 0 Bytes Uploaded";
+      : "PDF Redaction Checker - 0 Bytes Uploaded";
   $("btn-zh").setAttribute("aria-pressed", String(lang === "zh"));
   $("btn-en").setAttribute("aria-pressed", String(lang === "en"));
   const dict = I18N[lang];
@@ -375,7 +375,7 @@ function formatCompareProof(rows, curLang) {
   }
   lines.push(
     curLang === "en"
-      ? "Takeaway: Always test a visible control word alongside redacted terms—0 hits on an image-only PDF cannot prove safe redaction."
+      ? "Takeaway: Always test a visible control word alongside redacted terms - 0 hits on an image-only PDF cannot prove safe redaction."
       : "结论：测脱敏别只搜涂黑词，必须同时验证一个故意留下的可见词；连可见词都 0 命中时，无法证明文件已安全脱敏。"
   );
   return lines.join("\n");

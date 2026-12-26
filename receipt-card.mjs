@@ -240,7 +240,7 @@ export function renderReceiptCardToCanvas(canvas, report, lang = "zh") {
     ctx.fillText(item.value, x + 28, cy + 122);
   });
 
-  // 4-Layer detail bar
+  // 5-Layer detail bar
   drawRoundedRect(ctx, 96, 956, 888, 76, 8);
   ctx.fillStyle = "#171817";
   ctx.fill();
