@@ -120,7 +120,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
       gap: 20px;
       align-items: start;
     }
@@ -311,14 +311,15 @@
     .compare-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      font-size: 11.5px;
     }
     .compare-table th, .compare-table td {
       border: 1px solid var(--rule);
-      padding: 8px 7px;
+      padding: 7px 6px;
       text-align: left;
       vertical-align: middle;
     }
+    .compare-table td:first-child { word-break: break-word; }
     .compare-table th {
       background: #faf8f3;
       font-size: 11px;
