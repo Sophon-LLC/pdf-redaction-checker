@@ -59,8 +59,8 @@ const I18N = {
     exp3Title: "诚实的边界",
     exp3Body:
       "本工具不做 OCR，也不解压孤立历史压缩流，不代表绝对安全保证。敏感文件发前仍需确认使用真脱敏流程，并肉眼核对图像像素与历史版本。",
-    footerLeft: "请致天下AI · Eli 开源桌面信任小工具（零追踪 · 零服务器上传）",
-    footerRightPrefix: "本地桌面办公与 PDF 查看：",
+    footerLeft: "© 2026 Cue · Sophon LLC · MIT 开源 · 零追踪零上传",
+    footerRightPrefix: "本地优先 Mac & Windows AI 助手：",
     footerTerms: "（免费下载打开查看，编辑与导出等权益以 cueoffice.ai/terms 为准）",
     verdicts: {
       LEAK_FOUND: [
@@ -149,8 +149,8 @@ const I18N = {
     exp3Title: "Honest boundary",
     exp3Body:
       "No OCR and no orphaned Flate decompression run here, and no tool guarantees 100% safety. Always apply true redaction and visually verify raster pixels and history.",
-    footerLeft: "Built by Eli (Sophon LLC) · Zero tracking · Zero server upload",
-    footerRightPrefix: "Offline desktop viewer & office suite: ",
+    footerLeft: "© 2026 Cue · Sophon LLC · MIT Open Source · Zero Tracking",
+    footerRightPrefix: "Local-first Mac & Windows AI: ",
     footerTerms: " (free to download & open/view; editing/export subject to cueoffice.ai/terms)",
     verdicts: {
       LEAK_FOUND: [
@@ -567,11 +567,7 @@ $("btn-zh").addEventListener("click", () => applyLang("zh"));
 $("btn-en").addEventListener("click", () => applyLang("en"));
 
 function resolveInitialLang(searchParams) {
-  const explicit = (searchParams.get("lang") || "").toLowerCase();
-  if (explicit === "en") return "en";
-  if (explicit === "zh") return "zh";
-  const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
-  return langs.some((l) => /^zh\b/i.test(l)) ? "zh" : "en";
+  return (searchParams.get("lang") || "").toLowerCase() === "zh" ? "zh" : "en";
 }
 
 const params = new URLSearchParams(window.location.search);
