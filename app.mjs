@@ -554,6 +554,14 @@ for (const btn of document.querySelectorAll("[data-sample]")) {
 $("compare-all-btn")?.addEventListener("click", runCompareAll);
 
 runBtn.addEventListener("click", runCheck);
+for (const field of [redactedInput, controlInput]) {
+  field.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !runBtn.disabled) {
+      e.preventDefault();
+      runCheck();
+    }
+  });
+}
 clearBtn.addEventListener("click", () => {
   currentBytes = null;
   currentName = "";
