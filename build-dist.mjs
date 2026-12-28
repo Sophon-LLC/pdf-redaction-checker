@@ -26,6 +26,9 @@ const FILES = [
   "samples/01-fake-blackbox.pdf",
   "samples/02-vector-rewritten.pdf",
   "samples/03-raster-redacted.pdf",
+  "samples/en/01-fake-blackbox.pdf",
+  "samples/en/02-vector-rewritten.pdf",
+  "samples/en/03-raster-redacted.pdf",
 ];
 
 function parseOrigin(argv) {

@@ -61,7 +61,6 @@ const I18N = {
       "本工具不做 OCR，也不解压孤立历史压缩流，不代表绝对安全保证。敏感文件发前仍需确认使用真脱敏流程，并肉眼核对图像像素与历史版本。",
     footerLeft: "© 2026 Cue · Sophon LLC · MIT 开源 · 零追踪零上传",
     footerRightPrefix: "本地优先 Mac & Windows AI 助手：",
-    footerTerms: "（免费下载打开查看，编辑与导出等权益以 cueoffice.ai/terms 为准）",
     verdicts: {
       LEAK_FOUND: [
         "高风险：黑框底下或文件字节中仍能提取到原文",
@@ -118,9 +117,9 @@ const I18N = {
     dropTitle: "Drop a PDF here, or click to select a local file",
     dropHint: "Browser CSP blocks all external hosts · Works offline",
     samplesLabel: "No PDF handy? Try our 3 reproducible synthetic test files:",
-    sample1: "Sample 01 · Black Bars (94K)",
-    sample2: "Sample 02 · Vector Rewrite (48K)",
-    sample3: "Sample 03 · Image-Only (61K)",
+    sample1: "Sample 01 · Black Bars (95K)",
+    sample2: "Sample 02 · Vector Rewrite (53K)",
+    sample3: "Sample 03 · Image-Only (55K)",
     compareAllBtn: "Compare All 3 Samples",
     compareTitle: "3-Sample Zero-PII Benchmark",
     compareSub: "Same 3 redacted fields + visible header word SAMPLE, tested locally in browser memory:",
@@ -151,7 +150,6 @@ const I18N = {
       "No OCR and no orphaned Flate decompression run here, and no tool guarantees 100% safety. Always apply true redaction and visually verify raster pixels and history.",
     footerLeft: "© 2026 Cue · Sophon LLC · MIT Open Source · Zero Tracking",
     footerRightPrefix: "Local-first Mac & Windows AI: ",
-    footerTerms: " (free to download & open/view; editing/export subject to cueoffice.ai/terms)",
     verdicts: {
       LEAK_FOUND: [
         "HIGH RISK: Underlying text is still extractable",
@@ -226,7 +224,18 @@ function esc(str) {
     .replaceAll('"', "&quot;");
 }
 
+const SAFE_SAMPLES = new Set([
+  "01-fake-blackbox.pdf",
+  "02-vector-rewritten.pdf",
+  "03-raster-redacted.pdf",
+]);
+
+function sampleUrl(sample) {
+  return lang === "en" ? `./samples/en/${sample}` : `./samples/${sample}`;
+}
+
 function applyLang(next) {
+  const changed = next !== lang;
   lang = next;
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   document.title =
@@ -240,7 +249,9 @@ function applyLang(next) {
     const key = el.dataset.i18n;
     if (dict[key]) el.textContent = dict[key];
   }
-  if (lastCompareRows) renderCompareMatrix(lastCompareRows);
+  if (changed && lastCompareRows) runCompareAll();
+  else if (changed && SAFE_SAMPLES.has(currentName)) loadDemoSample(currentName);
+  else if (lastCompareRows) renderCompareMatrix(lastCompareRows);
   else if (lastReport) renderReport(lastReport);
 }
 
@@ -442,7 +453,7 @@ async function runCompareAll() {
     const samples = ["01-fake-blackbox.pdf", "02-vector-rewritten.pdf", "03-raster-redacted.pdf"];
     const rows = [];
     for (const sample of samples) {
-      const res = await fetch(`./samples/${sample}`);
+      const res = await fetch(sampleUrl(sample));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       const report = await analyzePdfBytes(pdfjsLib, bytes, {
@@ -519,16 +530,10 @@ dropzone.addEventListener("drop", (e) => {
   handleFile(e.dataTransfer?.files?.[0]);
 });
 
-const SAFE_SAMPLES = new Set([
-  "01-fake-blackbox.pdf",
-  "02-vector-rewritten.pdf",
-  "03-raster-redacted.pdf",
-]);
-
 async function loadDemoSample(sample) {
   if (!SAFE_SAMPLES.has(sample)) return;
   try {
-    const res = await fetch(`./samples/${sample}`);
+    const res = await fetch(sampleUrl(sample));
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = await res.arrayBuffer();
     redactedInput.value = "Alex Rivera\ndemo@example.invalid\nDEMO-2026-0042";

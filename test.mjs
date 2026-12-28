@@ -129,7 +129,7 @@ test("buildDist with --origin writes exact absolute HTTPS og:image, twitter:imag
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-dist-origin-"));
   try {
     const res = buildDist({ origin: "https://pdf-redaction-check.pages.dev", outDir: tmpOut });
-    assert.equal(res.fileCount, 11);
+    assert.equal(res.fileCount, 14);
     const html = fs.readFileSync(path.join(tmpOut, "index.html"), "utf8");
     assert.match(html, /property="og:image" content="https:\/\/pdf-redaction-check\.pages\.dev\/og-card\.png"/);
     assert.match(html, /name="twitter:image" content="https:\/\/pdf-redaction-check\.pages\.dev\/og-card\.png"/);
@@ -378,4 +378,34 @@ test("Layer 5 handles Latin-1 whitespace-chunk straddles, valid-UTF-8 PDFDocEnco
   for (const r of res.redacted.results) {
     assert.ok(r.hits.length > 0 && r.hits[0].snippets[0].replace(/…/g, "").trim().length >= 4, `Empty snippet for ${r.term}`);
   }
+});
+
+test("Pure-English synthetic samples (samples/en/*.pdf) match all 3 verdicts with zero CJK characters", async () => {
+  const s1 = await analyzePdfBytes(pdfjsLib, readSample("en/01-fake-blackbox.pdf"), {
+    redactedTerms: REDACTED,
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(s1.status, "LEAK_FOUND");
+  assert.equal(s1.redacted.found, 3);
+  assert.equal(s1.control.found, 1);
+  assert.ok(!/[\u4e00-\u9fff]/.test(JSON.stringify(s1.redacted.results)), "EN sample 01 must contain zero CJK");
+
+  const s2 = await analyzePdfBytes(pdfjsLib, readSample("en/02-vector-rewritten.pdf"), {
+    redactedTerms: REDACTED,
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(s2.status, "LEAK_FOUND");
+  assert.equal(s2.redacted.found, 3);
+  assert.equal(s2.control.found, 1);
+
+  const s3 = await analyzePdfBytes(pdfjsLib, readSample("en/03-raster-redacted.pdf"), {
+    redactedTerms: REDACTED,
+    controlTerms: CONTROL,
+    disableFontFace: true,
+  });
+  assert.equal(s3.status, "INCONCLUSIVE_NO_TEXT");
+  assert.equal(s3.redacted.found, 0);
+  assert.equal(s3.control.found, 0);
 });

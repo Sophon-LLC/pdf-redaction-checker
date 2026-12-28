@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_PNG = path.join(__dirname, "og-card.png");
 const PDF_PREVIEW = process.env.PDF_PREVIEW_PATH || "";
-const SAMPLE_PDF = path.join(__dirname, "samples/01-fake-blackbox.pdf");
+const SAMPLE_PDF = path.join(__dirname, "samples/en/01-fake-blackbox.pdf");
 const CUE_ICON_URI =
   "data:image/svg+xml," +
   encodeURIComponent(
