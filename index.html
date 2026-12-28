@@ -420,7 +420,7 @@
   </style>
 </head>
 <body>
-  <main>
+  <main id="main-content">
     <div class="topbar">
       <div class="brand">
         <strong data-i18n="brandTitle">PDF Redaction Checker</strong>
@@ -479,7 +479,7 @@
 
       <section class="panel" aria-label="Result">
         <h2 data-i18n="resultTitle">Diagnostic Receipt (5 Layers · No OCR)</h2>
-        <div id="result-root">
+        <div id="result-root" aria-live="polite">
           <div class="empty-state" data-i18n="emptyState">
             Drop any local PDF (or click a synthetic sample on the left) to inspect text streams, annotations, metadata, attachments, and raw bytes/incremental revisions in 2 seconds.
           </div>
