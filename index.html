@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0E0E10">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
   <title>PDF Redaction Checker - 0 Bytes Uploaded | Cue Local Trust Suite</title>
@@ -43,6 +44,7 @@
       --mono: "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.78); outline-offset: 2px; }
     body {
       background: var(--paper);
       color: var(--ink);
@@ -172,10 +174,14 @@
       margin-bottom: 8px;
     }
     .sample-row {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
+    .sample-row button.btn { width: 100%; text-align: left; }
+    #compare-all-btn { border-color: var(--ring); color: #F9FAFB; font-weight: 600; background: #202026; }
+    #compare-all-btn:hover { background: #FFFFFF; color: #0F1115; border-color: #FFFFFF; }
+    @media (max-width: 480px) { .sample-row { grid-template-columns: 1fr; } }
     button.btn {
       font: 500 13px/1.3 var(--sans);
       padding: 8px 12px;
