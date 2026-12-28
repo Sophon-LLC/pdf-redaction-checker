@@ -53,7 +53,7 @@ Unified browser suite: [tools.heycue.io](https://tools.heycue.io/?lang=en)
 
 ## 在线版本与 Agent / CI 生态（Sophon LLC MIT 开源）
 
-- **在线零上传版本（15 语种）**：[cueoffice.ai/tools/pdf-redaction-checker](https://cueoffice.ai/tools/pdf-redaction-checker)
-- **CLI / MCP Server / GitHub Action（SARIF 2.1.0 + Python stdlib，MIT `v1.1.0`）**：[Sophon-LLC/sophon-mcp](https://github.com/Sophon-LLC/sophon-mcp)（官方 MCP Registry `io.github.Sophon-LLC/sophon-mcp`）
-- **多端 Agent Skills 市场（Claude Code / Codex / Cursor / Antigravity / Windsurf，MIT `v1.1.0`）**：[Sophon-LLC/agent-plugins](https://github.com/Sophon-LLC/agent-plugins)
-- **Cue Office 开发者与 Agent 文档**：[cueoffice.ai/docs](https://cueoffice.ai/docs)
+- **在线零上传安全工具中心（15 语种，`connect-src 'none'`）**：[cueoffice.ai/tools](https://cueoffice.ai/tools) · [PDF 脱敏检测器](https://cueoffice.ai/tools/pdf-redaction-checker) · [OOXML 与 PDF 综合安全检测器](https://cueoffice.ai/tools/ooxml-security-checker)
+- **CLI / MCP Server / GitHub Action（`17` 工具、`12` Node+Python 零依赖 CLI 且 8/8 100% SARIF 2.1.0 对齐，MIT `v1.14.2`）**：[Sophon-LLC/sophon-mcp](https://github.com/Sophon-LLC/sophon-mcp)（官方 MCP Registry `io.github.Sophon-LLC/sophon-mcp` · 无状态远程 MCP：`https://mcp.cueoffice.ai/mcp?toolset=core` · Edge `llms.txt`：`https://mcp.cueoffice.ai/llms.txt`）
+- **多端 Agent Skills 市场（`16` 个 MIT Skills，Claude Code / Codex / Cursor / Antigravity / Windsurf / OpenClaw，MIT `v1.14.2`）**：[Sophon-LLC/agent-plugins](https://github.com/Sophon-LLC/agent-plugins) · [Google Antigravity 官方插件（13 Skills + 114 KB SEP-1865 UI）](https://github.com/Sophon-LLC/cue-office-antigravity)
+- **Cue Office 开发者与安全架构文档**：[cueoffice.ai/docs](https://cueoffice.ai/docs) · [安全架构与 CI/CD 门禁生成器](https://cueoffice.ai/docs/security)
